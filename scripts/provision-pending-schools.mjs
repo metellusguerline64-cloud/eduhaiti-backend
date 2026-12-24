@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { normalizeInstitutionType } from "../src/lib/institutionType.js";
 
 const runStartedAt = Date.now();
 function log(step, details = {}) {
@@ -80,7 +81,7 @@ const targetOrgId = await readRequestedOrgId();
 const prepareOnly = process.argv.includes("--prepare-only");
 const targetFilter = targetOrgId ? ` AND business_id=${sql(targetOrgId)}` : "";
 const failedRetryFilter = targetOrgId ? "1=1" : "updated_at <= STRFTIME('%Y-%m-%dT%H:%M:%fZ','now','-5 minutes')";
-const queueSql = `SELECT business_id, subdomain, email, phone, pin_hash, provisioning_status, provisioning_progress, provisioning_step FROM orgs WHERE deleted_at IS NULL AND (provisioning_status IN ('PENDING_PROVISIONING','PROVISIONING') OR (provisioning_status='PROVISIONING_FAILED' AND ${failedRetryFilter}))${targetFilter} ORDER BY created_at LIMIT 1`;
+const queueSql = `SELECT business_id, subdomain, email, phone, pin_hash, org_type, design_json, provisioning_status, provisioning_progress, provisioning_step FROM orgs WHERE deleted_at IS NULL AND (provisioning_status IN ('PENDING_PROVISIONING','PROVISIONING') OR (provisioning_status='PROVISIONING_FAILED' AND ${failedRetryFilter}))${targetFilter} ORDER BY created_at LIMIT 1`;
 const raw = await runSql(queueSql, true);
 const jsonStart = raw.indexOf("[");
 const jsonEnd = raw.lastIndexOf("]");
@@ -97,6 +98,7 @@ for (const org of pending) {
   const previousEmail = process.env.PROVISION_ADMIN_EMAIL;
   const previousHash = process.env.PROVISION_ADMIN_PASSWORD_HASH;
   const previousPhone = process.env.PROVISION_ADMIN_PHONE;
+  const previousType = process.env.PROVISION_INSTITUTION_TYPE;
   if (!subdomain || !orgId) {
     console.warn("Skipping pending organization: subdomain or business_id is missing.");
     failed.push("<missing-organization-fields>");
@@ -121,6 +123,11 @@ for (const org of pending) {
     // 509/+509/8-digit forms) — provision-school.mjs normalizes it before
     // writing to users.phone.
     process.env.PROVISION_ADMIN_PHONE = String(org.phone || "").trim();
+    let design = {};
+    try { design = JSON.parse(org.design_json || "{}"); } catch { /* legacy record */ }
+    const type = org.org_type === "SCHOOL" ? normalizeInstitutionType(design?.general?.institutionType) : null;
+    if (type) process.env.PROVISION_INSTITUTION_TYPE = type;
+    else delete process.env.PROVISION_INSTITUTION_TYPE;
     const previousProgress = Math.max(0, Math.min(100, Number(org.provisioning_progress) || 0));
     // Re-run the idempotent school preparation even for older 95% records.
     // This upgrades them into the registry used by the Cloudflare coordinator;
@@ -145,6 +152,8 @@ for (const org of pending) {
     else process.env.PROVISION_ADMIN_PASSWORD_HASH = previousHash;
     if (previousPhone === undefined) delete process.env.PROVISION_ADMIN_PHONE;
     else process.env.PROVISION_ADMIN_PHONE = previousPhone;
+    if (previousType === undefined) delete process.env.PROVISION_INSTITUTION_TYPE;
+    else process.env.PROVISION_INSTITUTION_TYPE = previousType;
   }
 }
 

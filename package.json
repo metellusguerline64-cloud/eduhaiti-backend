@@ -32,6 +32,7 @@
     "db:master:create": "wrangler d1 create meigens-master-db",
     "db:master:migrate:local": "wrangler d1 execute meigens-master-db --local --file=./master-schema.sql",
     "db:master:migrate:remote": "wrangler d1 execute meigens-master-db --remote --file=./master-schema.sql",
+    "test:institution-type": "node test/run-institution-type-test.mjs",
     "test:accounts": "node test/run-accounts-test.mjs",
     "test:permissions": "node test/run-permissions-test.mjs",
     "test:users": "node test/run-users-test.mjs",

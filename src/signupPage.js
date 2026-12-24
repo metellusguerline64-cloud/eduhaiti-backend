@@ -117,6 +117,7 @@ export const SIGNUP_PAGE_HTML = `<!DOCTYPE html>
           <option value="classique">Établissement classique</option>
           <option value="university">Université</option>
           <option value="vocational">Établissement professionnel</option>
+          <option value="seminary">Séminaire</option>
           <option value="general" selected>Tout — établissement polyvalent</option>
         </select>
         <div class="hint">Ce choix adapte les sections, les cycles et les modules proposés. Vous pourrez le modifier plus tard dans les paramètres de l’établissement.</div>

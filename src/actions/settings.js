@@ -13,6 +13,7 @@ import { loadViewer } from "../lib/accessScope.js";
 import { resolveOrgId } from "../lib/org.js";
 import { writeAudit } from "../lib/audit.js";
 import { getOrgMasterData } from "../lib/orgBilling.js";
+import { normalizeInstitutionType, defaultInstitutionLevels } from "../lib/institutionType.js";
 
 export const REQUIRED_SETTINGS_KEYS = [
   "schoolName", "orgId", "schoolCode", "currentAcademicYear",
@@ -241,6 +242,21 @@ export async function getSaaSSettings(data, auth, env){
     const rows=await readSettings(env.DB,targetYear,orgId);
     const masterData=await getOrgMasterData(env);
     const mergedData=buildMerged(rows,env,orgId,masterData);
+    // Seed only missing current-tenant settings. Never replace administrator
+    // choices or write while viewing an academic-year archive.
+    if (!targetYear && masterData?.ORG_TYPE === "SCHOOL" && masterData.INSTITUTION_TYPE) {
+      const type = normalizeInstitutionType(mergedData.INSTITUTION_TYPE) || masterData.INSTITUTION_TYPE;
+      const keys = new Set(rows.map(r=>r.key));
+      const seeds = [];
+      if (!keys.has("INSTITUTION_TYPE")) seeds.push(["INSTITUTION_TYPE", type]);
+      if (!keys.has("ACTIVE_LEVELS")) {
+        mergedData.ACTIVE_LEVELS = defaultInstitutionLevels(type);
+        seeds.push(["ACTIVE_LEVELS", JSON.stringify(mergedData.ACTIVE_LEVELS)]);
+      }
+      if (seeds.length) await env.DB.batch(seeds.map(([key,value])=>
+        env.DB.prepare("INSERT OR IGNORE INTO settings(key,value,updated_at) VALUES(?,?,?)")
+          .bind(key,value,new Date().toISOString())));
+    }
     // MonCash credentials are encrypted server-side and are never part of the generic settings payload.
     delete mergedData.MONCASH_CONFIG_ENC;
     mergedData.settingsData={...mergedData};

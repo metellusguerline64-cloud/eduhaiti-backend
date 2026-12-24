@@ -20,6 +20,7 @@
 import { hashPin } from "../lib/hash.js";
 import { generateUniqueBusinessId, generateUniqueSubdomain, generateRegToken, slugify } from "../lib/accounts.js";
 import { isValidDepartment, isValidTown } from "../lib/haitiLocalities.js";
+import { normalizeInstitutionType } from "../lib/institutionType.js";
 
 const TENANT_APP_DOMAIN = "eduflow.win";
 const ORG_TYPES = new Set(["BUSINESS", "CHURCH", "SCHOOL", "HOTEL", "CARNET_EPARGNE"]);
@@ -46,6 +47,7 @@ function tenantAppUrl(subdomain) {
 // this IS the insert.
 export async function registerAccount(data, _auth, env) {
   const orgType = String(data.orgType || "SCHOOL").toUpperCase();
+  const institutionType = orgType === "SCHOOL" ? normalizeInstitutionType(data.institutionType || "general") : null;
   const businessName = String(data.businessName || "").trim();
   const email = String(data.email || "").trim().toLowerCase();
   const phone = normalizePhone(data.phone);
@@ -62,6 +64,7 @@ export async function registerAccount(data, _auth, env) {
 
   if (!businessName) return { success: false, message: "Le nom de l'organisation est requis." };
   if (!ORG_TYPES.has(orgType)) return { success: false, message: "Type d'organisation invalide." };
+  if (orgType === "SCHOOL" && !institutionType) return { success: false, message: "Type d’établissement invalide." };
   if (!email || !email.includes("@")) return { success: false, message: "Email invalide." };
   if (phone.length < 7 || phone.length > 15) return { success: false, message: "Numéro de téléphone invalide." };
   if (!isValidDepartment(department)) return { success: false, message: "Département invalide." };
@@ -80,7 +83,7 @@ export async function registerAccount(data, _auth, env) {
   const subdomain = await generateUniqueSubdomain(env.MASTER_DB, businessName);
   const regToken = generateRegToken();
   const pinHash = await hashPin(phone);
-  const designJson = JSON.stringify({ general: { companyIdMode: companyMode ? "ON" : "OFF" } });
+  const designJson = JSON.stringify({ general: { companyIdMode: companyMode ? "ON" : "OFF", ...(institutionType ? { institutionType } : {}) } });
 
   await env.MASTER_DB.prepare(
     `INSERT INTO orgs (id, business_id, pin_hash, org_type, business_name, email, phone, subdomain, reg_token, department, town, logo_data_url, design_json)

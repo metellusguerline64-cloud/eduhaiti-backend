@@ -37,7 +37,7 @@ console.assert(badPhone.success === false, "Too-short phone should be rejected",
 
 console.log("=== registerAccount: happy path creates an org ===");
 const created = await registerAccount(
-  { businessName: "École Bon Berger", orgType: "SCHOOL", email: "admin@bonberger.ht", phone: "+50912345678" },
+  { businessName: "École Bon Berger", orgType: "SCHOOL", email: "admin@bonberger.ht", phone: "+50912345678", department: "Ouest", town: "Port-au-Prince" },
   null,
   env
 );
@@ -48,7 +48,7 @@ console.assert(created.regToken && created.tenantAppUrl.includes(created.subdoma
 
 console.log("=== registerAccount: duplicate email is rejected ===");
 const dupe = await registerAccount(
-  { businessName: "Autre École", orgType: "SCHOOL", email: "admin@bonberger.ht", phone: "+50956781234" },
+  { businessName: "Autre École", orgType: "SCHOOL", email: "admin@bonberger.ht", phone: "+50956781234", department: "Ouest", town: "Port-au-Prince" },
   null,
   env
 );
@@ -56,7 +56,7 @@ console.assert(dupe.success === false, "Duplicate email should be rejected", dup
 
 console.log("=== registerAccount: name collision gets a numeric suffix, not an error ===");
 const second = await registerAccount(
-  { businessName: "École Bon Berger", orgType: "SCHOOL", email: "second@bonberger.ht", phone: "+50943211234" },
+  { businessName: "École Bon Berger", orgType: "SCHOOL", email: "second@bonberger.ht", phone: "+50943211234", department: "Ouest", town: "Port-au-Prince" },
   null,
   env
 );

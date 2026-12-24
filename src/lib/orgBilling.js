@@ -20,6 +20,8 @@
 // (masterSetAccountStatus/masterChangeSubscriptionPlan), not by a school
 // admin's own settings screen.
 
+import { normalizeInstitutionType } from "./institutionType.js";
+
 function safeJsonParse(value, fallback = {}) {
   if (!value) return fallback;
   if (typeof value === "object") return value;
@@ -121,6 +123,8 @@ export function mapOrgRowToMasterData(row) {
   };
 
   // design_json — same fields Code.gs read out of ID_DESIGN_JSON.
+  const institutionType = normalizeInstitutionType(design?.general?.institutionType);
+  if (row.org_type === "SCHOOL" && institutionType) masterData.INSTITUTION_TYPE = institutionType;
   if (design?.visuals?.logoUrl) masterData.SCHOOL_LOGO = design.visuals.logoUrl;
   if (!masterData.SCHOOL_ADDR && design?.contact?.address) {
     masterData.SCHOOL_ADDR = design.contact.address;

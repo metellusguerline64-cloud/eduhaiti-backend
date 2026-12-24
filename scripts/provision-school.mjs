@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
 import { toLocalHaiti } from "../src/lib/phone.js";
+import { normalizeInstitutionType, defaultInstitutionLevels } from "../src/lib/institutionType.js";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const args = new Map();
@@ -33,6 +34,7 @@ const apiToken = String(process.env.CLOUDFLARE_API_TOKEN || "").trim();
 const zoneId = String(process.env.CLOUDFLARE_ZONE_ID || "").trim();
 const pagesTarget = String(process.env.PAGES_TARGET_HOST || "eduflow-01k.pages.dev").trim();
 const adminEmail = String(process.env.PROVISION_ADMIN_EMAIL || "").trim().toLowerCase();
+const institutionType = normalizeInstitutionType(process.env.PROVISION_INSTITUTION_TYPE);
 const adminPasswordHash = String(process.env.PROVISION_ADMIN_PASSWORD_HASH || "").trim().toLowerCase();
 // Accepts 509XXXXXXXX, +509XXXXXXXX, or the bare 8-digit local number —
 // toLocalHaiti() (src/lib/phone.js) collapses all three to the same
@@ -162,6 +164,15 @@ for (const migration of migrations) {
 }
 setSignupProgress(45, "Structure et modules configurés");
 log("schema_setup_succeeded", { migrationCount: migrations.length });
+
+// Seed the selected profile only when missing, including on retries. Existing
+// tenant settings and custom levels must survive provisioning.
+if (institutionType) {
+  const levels = JSON.stringify(defaultInstitutionLevels(institutionType)).replaceAll("'", "''");
+  const seed = `INSERT OR IGNORE INTO settings(key,value,updated_at) VALUES ('INSTITUTION_TYPE','${institutionType}',STRFTIME('%Y-%m-%dT%H:%M:%fZ','now')),('ACTIVE_LEVELS','${levels}',STRFTIME('%Y-%m-%dT%H:%M:%fZ','now'))`;
+  run("npx", ["wrangler", "d1", "execute", databaseName, "--remote", "--command", seed]);
+  log("institution_profile_seeded", { institutionType });
+}
 
 currentStage = "admin_seed";
 log("admin_seed_started");
