@@ -13,7 +13,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: eduhaiti-school-provisioning
@@ -33,11 +33,21 @@ jobs:
 
       - run: npm ci
 
-      - name: Prepare the organization without deploying the Worker
-        run: npm run provision:pending -- --prepare-only
+      - name: Provision school D1 and deploy the EduHaiti Worker
+        run: npm run provision:pending
         env:
           PROVISION_ORG_ID: ${{ github.event.client_payload.orgId || inputs.org_id || '' }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           PAGES_TARGET_HOST: ${{ vars.PAGES_TARGET_HOST }}
+
+      - name: Persist new school D1 bindings and routing in GitHub
+        run: |
+          git config user.name "EduHaiti provisioning"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- wrangler.toml src/lib/tenants.js
+          if ! git diff --cached --quiet; then
+            git commit -m "Persist provisioned school D1 routing"
+            git push origin HEAD:main
+          fi

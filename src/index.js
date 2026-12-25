@@ -1,3 +1,4 @@
+import { handleIdgenSchool } from './lib/idgen-school.js';
 // Port of doGet(e)'s action-handling branch (Code.gs).
 //
 // callApiHub_'s Path B in school.html already sends:
@@ -41,6 +42,12 @@ export default {
     }
 
     const url = new URL(request.url);
+
+    // Authenticated service-to-service access from the ID Generator.
+    if (url.pathname === "/internal/idgen/school") {
+      if (!env.IDGEN_EDUHAITI_SERVICE_SECRET) return json({success:false,error:"Liaison scolaire non configurée."},503);
+      return handleIdgenSchool(request, { ...env, IDGEN_SCHOOL_CLOUD_SECRET: env.IDGEN_EDUHAITI_SERVICE_SECRET });
+    }
 
     // Worker-native media delivery. Files uploaded through uploadMediaFile are
     // stored in the tenant's R2 MEDIA_BUCKET (Drive is no longer required).

@@ -81,7 +81,7 @@ const targetOrgId = await readRequestedOrgId();
 const prepareOnly = process.argv.includes("--prepare-only");
 const targetFilter = targetOrgId ? ` AND business_id=${sql(targetOrgId)}` : "";
 const failedRetryFilter = targetOrgId ? "1=1" : "updated_at <= STRFTIME('%Y-%m-%dT%H:%M:%fZ','now','-5 minutes')";
-const queueSql = `SELECT business_id, subdomain, email, phone, pin_hash, org_type, design_json, provisioning_status, provisioning_progress, provisioning_step FROM orgs WHERE deleted_at IS NULL AND (provisioning_status IN ('PENDING_PROVISIONING','PROVISIONING') OR (provisioning_status='PROVISIONING_FAILED' AND ${failedRetryFilter}))${targetFilter} ORDER BY created_at LIMIT 1`;
+const queueSql = `SELECT business_id, subdomain, email, phone, pin_hash, org_type, design_json, provisioning_status, provisioning_progress, provisioning_step FROM orgs WHERE deleted_at IS NULL AND UPPER(org_type) IN ('SCHOOL','ECOLE','ÉCOLE') AND (provisioning_status IN ('PENDING_PROVISIONING','PROVISIONING') OR (provisioning_status='PROVISIONING_FAILED' AND ${failedRetryFilter}))${targetFilter} ORDER BY created_at LIMIT 1`;
 const raw = await runSql(queueSql, true);
 const jsonStart = raw.indexOf("[");
 const jsonEnd = raw.lastIndexOf("]");
@@ -129,9 +129,6 @@ for (const org of pending) {
     if (type) process.env.PROVISION_INSTITUTION_TYPE = type;
     else delete process.env.PROVISION_INSTITUTION_TYPE;
     const previousProgress = Math.max(0, Math.min(100, Number(org.provisioning_progress) || 0));
-    // Re-run the idempotent school preparation even for older 95% records.
-    // This upgrades them into the registry used by the Cloudflare coordinator;
-    // it does not publish the shared Worker or change any other tenant.
     // Preserve progress from an interrupted attempt; provision-school.mjs
     // records the next confirmed step and this runner never resets it to 5%.
     await runSql(`UPDATE orgs SET provisioning_status='PROVISIONING', provisioning_progress=MAX(COALESCE(provisioning_progress,0),5), provisioning_step=CASE WHEN COALESCE(provisioning_progress,0)>0 THEN provisioning_step ELSE 'Démarrage de la préparation' END, provisioning_error=NULL, updated_at=STRFTIME('%Y-%m-%dT%H:%M:%fZ','now') WHERE business_id=${sql(orgId)}`);
@@ -139,7 +136,7 @@ for (const org of pending) {
     log("provision_school_invocation", { orgId, subdomainJson: JSON.stringify(subdomain), subdomainLength: subdomain.length, args: provisionArgs });
     run("node", provisionArgs);
     prepared.push({ orgId, subdomain });
-    log("organization_prepared", { orgId, subdomain, durationMs: Date.now() - orgStartedAt, nextStep: "cloudflare_worker_automatic_binding_activation" });
+    log("organization_prepared", { orgId, subdomain, durationMs: Date.now() - orgStartedAt, nextStep: "worker_deployed" });
   } catch (error) {
     const message = String(error.message || error).slice(0, 1000);
     await runSql(`UPDATE orgs SET provisioning_status='PROVISIONING_FAILED', provisioning_step='Nouvelle tentative automatique planifiée', provisioning_error=${sql(message)}, updated_at=STRFTIME('%Y-%m-%dT%H:%M:%fZ','now') WHERE business_id=${sql(orgId)}`);
