@@ -19,6 +19,7 @@
 // in its own database, but it must match whatever value that school's
 // Badge sheet uses in its School ID / OrgID columns (see generatedIdsSync.js).
 export const TENANTS = {
+  "institution-mixte-jean-emile-frantzy": { orgId: "MT9170", dbBinding: "DB_MT9170" },
   mt1967: { orgId: "MT1967", dbBinding: "DB_MT1967" },
   // SCHOOL_TENANTS_START
   test1: { orgId: "TEST1", dbBinding: "DB_TEST1" },

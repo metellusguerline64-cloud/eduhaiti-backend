@@ -53,6 +53,8 @@ export const STRICT_STUDENT_SCOPE_PERMISSION_KEYS = STRICT_STUDENT_SCOPE_PERMISS
 // kept as-is for fidelity; JS objects just keep the last one, so there's
 // no behavior difference.
 export const ACTION_PERMISSIONS = {
+  "listPasswordRecovery": "pa_manage_users",
+  "approvePasswordRecovery": "pa_manage_users",
       'getViewerInfo':                   '',
       'getSaaSSettings':                 '',
       'getSettings':                     '',
@@ -416,6 +418,7 @@ export const PERMISSION_ACTION_ALIASES = {
 // BEFORE ACTION_PERMISSIONS lookup so these never hit the "Action non
 // reconnue" branch of checkActionPermission.
 export const UNPOLICED_ACTIONS = new Set([
+  "requestPasswordRecovery", "completePasswordRecovery",
   "ping", // health check, no data touched
   "attemptSheetLogin", // pre-auth: this IS how a token is obtained
   "forcePasswordUpdate", // pre-auth password-reset completion, same flow as login

@@ -31,6 +31,11 @@ binding = "DB_MT6571"
 database_name = "eduhaiti-db-collegedieuvivant"
 database_id = "331d6745-56ac-492c-854e-56166df0f3a7"
 
+[[d1_databases]]
+binding = "DB_MT9170"
+database_name = "eduhaiti-db-mt9170"
+database_id = "f856f324-f0ae-457d-a210-4018f5a1eac1"
+
 # SCHOOL_D1_BINDINGS_END
 
 # Next school, once created:

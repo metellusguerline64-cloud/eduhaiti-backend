@@ -19,13 +19,17 @@ export async function attemptSheetLogin(data, _auth, env) {
     return { success: false, message: "Identifiants incorrects." };
   }
 
-  const candidates = await env.DB.prepare(
+  let candidates = await env.DB.prepare(
     `SELECT * FROM users WHERE deleted_at IS NULL AND
        (LOWER(email) = ? OR LOWER(user_id) = ? OR LOWER(username) = ?)`
   )
     .bind(identifier, identifier, identifier)
     .all();
 
+  if (!(candidates.results || []).length && identifier === String(env.ORG_ID || "").trim().toLowerCase()) {
+    candidates = await env.DB.prepare("SELECT * FROM users WHERE deleted_at IS NULL AND LOWER(user_id)=? AND is_master=1")
+      .bind(identifier + "-admin").all();
+  }
   const rows = candidates.results || [];
   if (!rows.length) {
     return { success: false, message: "Identifiants incorrects." };

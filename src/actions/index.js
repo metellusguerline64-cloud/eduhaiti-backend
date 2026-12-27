@@ -1,3 +1,4 @@
+import { requestPasswordRecovery, completePasswordRecovery, listPasswordRecovery, approvePasswordRecovery } from "./password_recovery.js";
 // This registry replaces apiHub's long if/else chain one action at a time.
 // Phase 0 only ports the three actions needed to prove login end to end.
 // Phase 1 adds the rest, grouped into files the same way: actions/students.js,
@@ -93,6 +94,7 @@ import { processUserMessage } from "./ai_chat.js";
 import { getAiChatConversation, getAiChatConversationList, resetAiChatConversation, resetAiTokenSession, getAiChatLibraryStatus } from "./ai_conversations.js";
 
 export const actions = {
+  requestPasswordRecovery, completePasswordRecovery, listPasswordRecovery, approvePasswordRecovery,
   ping,
   attemptSheetLogin,
   forcePasswordUpdate,
