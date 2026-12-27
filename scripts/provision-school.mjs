@@ -162,6 +162,14 @@ for (const migration of migrations) {
   run("npx", ["wrangler", "d1", "execute", databaseName, "--remote", "--command", `INSERT OR IGNORE INTO _migrations (name) VALUES ('${name}')`]);
   console.log(`Migration applied: ${migration}`);
 }
+// A ledger entry alone cannot establish that the table still exists.
+// Stop provisioning before exposing an incomplete database.
+const storageColumns = parseWranglerJson(run("npx", ["wrangler", "d1", "execute", databaseName, "--remote", "--command", "PRAGMA table_info(storage_operations)", "--json"]), "checking storage operations schema")[0]?.results || [];
+const requiredStorageColumns = ["operation_id","org_id","resource","record_id","operation","payload_json","created_at","updated_at"];
+if (requiredStorageColumns.some(name => !storageColumns.some(row => row.name === name)) ||
+    !storageColumns.some(row => row.name === "operation_id" && Number(row.pk) === 1)) {
+  fail("storage_operations schema is missing or incompatible. Review the migration before retrying.");
+}
 setSignupProgress(45, "Structure et modules configurés");
 log("schema_setup_succeeded", { migrationCount: migrations.length });
 
