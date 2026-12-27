@@ -1,3 +1,4 @@
+import { resolveAcademicHistory } from "../lib/academicHistory.js";
 // grades.js — REAL port of Code.gs's grade actions, verified with
 // Code.gs in context (unlike the earlier guessed version of this
 // file). Real Sheet: 'grades', headers GradeID/HistoryID/StudentID/
@@ -33,6 +34,8 @@ import { assertStudentAccess, loadViewer, canAccessStudent } from "../lib/access
 import { loadSessionToken } from "../lib/session.js";
 import { getSetting } from "../lib/settings.js";
 import { saveChunkedCurriculum } from "./curriculum.js";
+import subjectScoreDefaults from "../lib/subjectScoreDefaults.js";
+import { flattenCurriculumMap } from "./curriculum.js";
 
 const PERIOD_RE = /^T[1-6]$/;
 
@@ -100,10 +103,23 @@ async function getSubjectMaxScoreFromCurriculum(db, subjectId, historyId, studen
       }
     }
   }
+  curriculum = flattenCurriculumMap(curriculum);
+  const activeLevels = safeParseJson((await db.prepare("SELECT value FROM settings WHERE key='ACTIVE_LEVELS'").first())?.value);
+  const aliases = new Set([wanted]);
+  let cycle = '';
+  if (Array.isArray(activeLevels)) {
+    for (const level of activeLevels) {
+      const names = [level?.id, level?.label, level?.name].map(normalizeCurriculumLevel).filter(Boolean);
+      if (names.includes(wanted)) {
+        names.forEach(n => aliases.add(n));
+        cycle = normalizeCurriculumLevel(level?.cycle);
+      }
+    }
+  }
 
   let subjects = null;
   for (const [key, value] of Object.entries(curriculum)) {
-    if (normalizeCurriculumLevel(key) === wanted) {
+    if (aliases.has(normalizeCurriculumLevel(key))) {
       subjects = Array.isArray(value) ? value : null;
       break;
     }
@@ -120,9 +136,25 @@ async function getSubjectMaxScoreFromCurriculum(db, subjectId, historyId, studen
   if (!subject) return null;
 
   const branches = Array.isArray(subject.branches) ? subject.branches : [];
-  const branchSum = branches.reduce((sum,b) => sum + (Number(b?.max ?? b?.coeff ?? b?.points ?? b?.weight ?? 0) || 0), 0);
-  const coeff = Number(subject.coeff ?? subject.coef ?? subject.points ?? 0);
-  const max = branchSum > 0 ? branchSum : coeff;
+  const ownMax = value => {
+    for (const key of ['coefficient','coeff','coef','points','maxScore','max_score','scoreMax','score_max','pointsMax','maxPoints','scoreLimit','outOf','max']) {
+      const n = Number(value?.[key]);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+    return 0;
+  };
+  const branchSum = branches.reduce((sum,b) => sum + ownMax(b), 0);
+  let max = branchSum || ownMax(subject);
+  // The interface uses these legacy defaults for a zero/unspecified
+  // coefficient. Prefer an explicitly configured positive limit.
+  if (!max) {
+    const prefix = cycle === 'SECONDAIRE' || [...aliases].some(n => n.startsWith('SEC') || /^NS[1-4]/.test(n)) ? 'sec'
+      : cycle === 'FONDAMENTAL' || [...aliases].some(n => n.startsWith('FOND') || /AF$/.test(n)) ? 'fond' : '';
+    const names = [subjectId, subject.label, subject.name].map(normalizeCurriculumLevel).filter(Boolean);
+    const fallback = Object.values(subjectScoreDefaults[prefix] || {}).find(s =>
+      [s.id, s.label].some(n => names.includes(normalizeCurriculumLevel(n))));
+    max = ownMax(fallback);
+  }
   return Number.isFinite(max) && max > 0 ? max : null;
 }
 
@@ -262,8 +294,9 @@ export async function saveManualExamGrade(data, auth, env) {
     }
 
     const rawScore = obj.grade !== undefined && obj.grade !== null && String(obj.grade).trim() !== "" ? obj.grade : obj.score;
-    const score = parseFloat(rawScore);
-    if (!studentCode || !subjectId || isNaN(score)) {
+    const score = typeof rawScore === "number" || (typeof rawScore === "string" && rawScore.trim() !== "")
+      ? Number(rawScore) : NaN;
+    if (!studentCode || !subjectId || !Number.isFinite(score)) {
       return { success: false, error: "Données manquantes (studentCode, subjectId, score)." };
     }
     const access = auth ? await assertStudentAccess(env, auth, orgId, studentCode) : {allowed:true};
@@ -273,7 +306,9 @@ export async function saveManualExamGrade(data, auth, env) {
       return { success: false, error: "La note ne peut pas être négative." };
     }
 
-    const historyId = String(obj.historyId || "").trim() || null;
+    const history = await resolveAcademicHistory(env.DB,orgId,studentCode,{historyId:obj.historyId,year:obj.academicYear||obj.schoolYear||obj.year});
+    if(!history) return {success:false,error:"Aucun dossier scolaire pour cette année."};
+    const historyId=history.history_id;
 
     // Code.gs first derives the ceiling from the student's active
     // curriculum/subject. Only when that lookup has no usable subject
@@ -331,7 +366,7 @@ export async function saveManualExamGrade(data, auth, env) {
         historyId,
         studentCode,
         orgId,
-        obj.gradeLevelId || obj.levelId || null,
+        history.grade_level_id || null,
         subjectId,
         periodId,
         score,
@@ -400,8 +435,9 @@ export async function saveMaternalMentions(data, auth, env) {
     const periodsRaw=await getSetting(env.DB,'NUM_PERIODS',await getSetting(env.DB,'TOTAL_TERMS',3));
     const configured=Math.max(2,Math.min(6,Number(periodsRaw)||3));
     if(Number(periodId.slice(1))>configured)return {success:false,error:`Période ${periodId} hors plage : cette école est configurée pour ${configured} période(s).`};
-    const hist=await env.DB.prepare(`SELECT history_id,grade_level_id FROM student_history WHERE org_id=? AND student_id=? AND status='ACTIVE' ORDER BY updated_at DESC LIMIT 1`).bind(orgId,studentCode).first();
-    const rows=await env.DB.prepare(`SELECT id,history_id,grade_level_id,subject_id,scores_json,version FROM grades WHERE org_id=? AND student_id=? AND deleted_at IS NULL`).bind(orgId,studentCode).all();
+    const hist=await resolveAcademicHistory(env.DB,orgId,studentCode,{historyId:data?.historyId,year:data?.academicYear||data?.schoolYear||data?.year});
+    if(!hist) return {success:false,error:"Aucun dossier scolaire pour cette année."};
+    const rows=await env.DB.prepare(`SELECT id,history_id,grade_level_id,subject_id,scores_json,version FROM grades WHERE org_id=? AND student_id=? AND history_id=? AND deleted_at IS NULL`).bind(orgId,studentCode,hist.history_id).all();
     const existing=new Map((rows.results||[]).map(r=>[String(r.subject_id),r]));
     let saved=0;
     for(const m of mentions){
