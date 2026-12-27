@@ -302,6 +302,7 @@ if (deferDeploy) {
   console.log(`Prepared ${subdomain}.eduflow.win with isolated database ${databaseName}; shared Worker deploy deferred to the batch runner.`);
 } else {
   currentStage = "worker_deploy";
+  run("node", ["test/run-auth-deployment-contract.mjs"]);
   log("worker_deploy_started");
   run("npx", ["wrangler", "deploy"]);
   run("npx", ["wrangler", "d1", "execute", "meigens-master-db", "--remote", "--command", `UPDATE orgs SET provisioning_status='ACTIVE', provisioning_progress=100, provisioning_step='Terminé', provisioned_at=STRFTIME('%Y-%m-%dT%H:%M:%fZ','now'), provisioning_error=NULL, updated_at=STRFTIME('%Y-%m-%dT%H:%M:%fZ','now') WHERE business_id='${orgId}'`]);
