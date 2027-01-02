@@ -132,11 +132,11 @@ for (const org of pending) {
     // Preserve progress from an interrupted attempt; provision-school.mjs
     // records the next confirmed step and this runner never resets it to 5%.
     await runSql(`UPDATE orgs SET provisioning_status='PROVISIONING', provisioning_progress=MAX(COALESCE(provisioning_progress,0),5), provisioning_step=CASE WHEN COALESCE(provisioning_progress,0)>0 THEN provisioning_step ELSE 'Démarrage de la préparation' END, provisioning_error=NULL, updated_at=STRFTIME('%Y-%m-%dT%H:%M:%fZ','now') WHERE business_id=${sql(orgId)}`);
-    const provisionArgs = ["scripts/provision-school.mjs", "--subdomain", subdomain, "--org-id", orgId, "--apply"];
+    const provisionArgs = ["scripts/provision-school.mjs", "--subdomain", subdomain, "--org-id", orgId, "--apply", "--defer-deploy"];
     log("provision_school_invocation", { orgId, subdomainJson: JSON.stringify(subdomain), subdomainLength: subdomain.length, args: provisionArgs });
     run("node", provisionArgs);
     prepared.push({ orgId, subdomain });
-    log("organization_prepared", { orgId, subdomain, durationMs: Date.now() - orgStartedAt, nextStep: "worker_deployed" });
+    log("organization_prepared", { orgId, subdomain, durationMs: Date.now() - orgStartedAt, nextStep: "routing_activation" });
   } catch (error) {
     const message = String(error.message || error).slice(0, 1000);
     await runSql(`UPDATE orgs SET provisioning_status='PROVISIONING_FAILED', provisioning_step='Nouvelle tentative automatique planifiée', provisioning_error=${sql(message)}, updated_at=STRFTIME('%Y-%m-%dT%H:%M:%fZ','now') WHERE business_id=${sql(orgId)}`);
@@ -154,7 +154,7 @@ for (const org of pending) {
   }
 }
 
-if (failed.length) log("run_has_failures", { failedCount: failed.length, retry: "scheduled_workflow" });
+if (failed.length) log("run_has_failures", { failedCount: failed.length, retry: "requested_organization_only" });
 if (failed.length) process.exitCode = 1;
 
 if (prepared.length) {

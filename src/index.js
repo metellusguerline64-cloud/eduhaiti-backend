@@ -1,3 +1,4 @@
+import { parseHttpAction } from './lib/httpAction.js';
 import { handleIdgenSchool } from './lib/idgen-school.js';
 // Port of doGet(e)'s action-handling branch (Code.gs).
 //
@@ -106,31 +107,10 @@ export default {
       return handleMonCashReturn(request, tenantEnv);
     }
 
-    // Same parameter extraction as doGet: everything except action/token/auth
-    // becomes `data`, mirroring e.parameter's behavior (all string values).
-    let action = url.searchParams.get("action");
-    const token = url.searchParams.get("token") || url.searchParams.get("auth");
-    const data = {};
-
-    if (request.method === "POST" && !action) {
-      // Support a JSON POST body too, so write-heavy actions aren't forced
-      // into query strings once the sync engine (Phase 3) starts batching.
-      try {
-        const body = await request.json();
-        action = body.action;
-        Object.assign(data, body.data || {});
-      } catch {
-        return json({ success: false, error: "Corps de requête JSON invalide." }, 400);
-      }
-    } else {
-      for (const [key, value] of url.searchParams) {
-        if (key !== "action" && key !== "token" && key !== "auth") data[key] = value;
-      }
-    }
-
-    if (!action) {
-      return json({ success: false, error: "Paramètre action manquant." }, 400);
-    }
+    const parsed = await parseHttpAction(request, url);
+    if (parsed.error) return json({ success: false, error: parsed.error }, 400);
+    const { action, token, data } = parsed;
+    if (!action) return json({ success: false, error: "Paramètre action manquant." }, 400);
 
     // Public certificate verification. No session is required; tenant is
     // still resolved from the host so a verification code cannot cross schools.

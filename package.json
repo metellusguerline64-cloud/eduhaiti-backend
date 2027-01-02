@@ -134,7 +134,7 @@
     "db:migrate:kiosk-attendance:remote": "wrangler d1 execute eduhaiti-db --remote --file=./migrations/0030_kiosk_watch_codes.sql",
     "db:master:migrate:lifecycle:local": "wrangler d1 execute meigens-master-db --local --file=./master-migrations/0001_account_lifecycle.sql",
     "db:master:migrate:lifecycle:remote": "wrangler d1 execute meigens-master-db --remote --file=./master-migrations/0001_account_lifecycle.sql",
-    "test:auth-deployment": "node test/run-auth-deployment-contract.mjs",
+    "test:auth-deployment": "node test/run-auth-deployment-contract.mjs && node test/run-auth-http-contract.mjs",
     "predeploy": "npm run test:auth-deployment",
     "check:auth-live": "node scripts/check-live-auth.mjs"
   },

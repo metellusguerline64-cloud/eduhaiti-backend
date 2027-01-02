@@ -3,8 +3,6 @@ name: Provision EduHaiti organizations
 on:
   repository_dispatch:
     types: [eduhaiti-school-provisioning]
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       org_id:
@@ -36,7 +34,7 @@ jobs:
       - name: Verify login and recovery before provisioning
         run: npm run test:auth-deployment
 
-      - name: Provision school D1 and deploy the EduHaiti Worker
+      - name: Provision the requested school D1 without deploying the Worker
         run: npm run provision:pending
         env:
           PROVISION_ORG_ID: ${{ github.event.client_payload.orgId || inputs.org_id || '' }}
